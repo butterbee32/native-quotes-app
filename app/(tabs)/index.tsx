@@ -1,98 +1,176 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
-
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
+import React, { useEffect, useState } from 'react';
+import { ActivityIndicator, Pressable, Share, StyleSheet, View, ScrollView } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+import { QuoteCard } from '@/components/QuoteCard';
+import { useRandomQuote } from '@/hooks/use-random-quote';
+import * as Haptics from 'expo-haptics';
+import * as Clipboard from 'expo-clipboard';
+import { addFavorite, isFavorite, removeFavorite } from '@/services/favorites';
+
+// Reference-inspired palette
+const PINK_BG = '#FFEAF4';
+const PINK_TEXT = '#FF7BAC';
+function Sparkle({ style, size = 18 }: { style?: any; size?: number }) {
+  return (
+    <ThemedText style={[styles.sparkleEmoji, { fontSize: size }, style]}>✨</ThemedText>
+  );
+}
 
 export default function HomeScreen() {
-  return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+  const { quote, loading, error, refresh } = useRandomQuote();
+  const [fav, setFav] = useState(false);
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+  const onRefresh = async () => {
+    if (loading) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    await refresh();
+  };
+
+  useEffect(() => {
+    (async () => {
+      if (quote) {
+        const f = await isFavorite(quote);
+        setFav(f);
+      } else {
+        setFav(false);
+      }
+    })();
+  }, [quote]);
+
+  const onCopy = async () => {
+    if (!quote) return;
+    await Clipboard.setStringAsync(`"${quote.text}" — ${quote.author}`);
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+  };
+
+  const onShare = async () => {
+    if (!quote) return;
+    await Share.share({ message: `"${quote.text}" — ${quote.author}` });
+  };
+
+  const onToggleFavorite = async () => {
+    if (!quote) return;
+    if (fav) {
+      await removeFavorite(quote);
+      setFav(false);
+    } else {
+      await addFavorite(quote);
+      setFav(true);
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    }
+  };
+
+  return (
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: PINK_BG }]}> 
+      <ScrollView contentContainerStyle={styles.scrollContent}>
+        <ThemedView style={[styles.page, { backgroundColor: PINK_BG }]}> 
+          <Sparkle style={{ position: 'absolute', right: 12, bottom: 12 }} size={22} />
+          <ThemedView style={{ alignItems: 'center' }}>
+            <ThemedText
+              type="title"
+              style={{ color: PINK_TEXT, fontFamily: 'PressStart2P_400Regular', textTransform: 'uppercase', letterSpacing: 1 }}
+            >
+              Quote of the Day
+            </ThemedText>
+          </ThemedView>
+
+          <ThemedView style={{ gap: 16 }}>
+            {loading && !quote ? (
+              <View style={{ alignItems: 'center', gap: 8 }}>
+                <ActivityIndicator color={PINK_TEXT} />
+                <ThemedText style={{ color: PINK_TEXT, opacity: 0.7 }}>Fetching inspiration…</ThemedText>
+              </View>
+            ) : quote ? (
+              <QuoteCard text={quote.text} author={quote.author} color={PINK_TEXT} pixel />
+            ) : (
+              <ThemedText style={{ color: PINK_TEXT }}>Welcome! Tap refresh to load a quote.</ThemedText>
+            )}
+            {error ? <ThemedText style={{ color: '#cc3333' }}>{error}</ThemedText> : null}
+
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8 }}>
+              <Pressable onPress={onCopy} disabled={!quote} style={({ pressed }) => [{ borderColor: PINK_TEXT, borderWidth: StyleSheet.hairlineWidth, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 16 }, pressed && { opacity: 0.8 }, !quote && { opacity: 0.6 }]} accessibilityRole="button" accessibilityLabel="Copy quote">
+                <ThemedText type="defaultSemiBold" style={{ color: PINK_TEXT }}>Copy</ThemedText>
+              </Pressable>
+              <Pressable onPress={onShare} disabled={!quote} style={({ pressed }) => [{ borderColor: PINK_TEXT, borderWidth: StyleSheet.hairlineWidth, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 16 }, pressed && { opacity: 0.8 }, !quote && { opacity: 0.6 }]} accessibilityRole="button" accessibilityLabel="Share quote">
+                <ThemedText type="defaultSemiBold" style={{ color: PINK_TEXT }}>Share</ThemedText>
+              </Pressable>
+              <Pressable onPress={onToggleFavorite} disabled={!quote} style={({ pressed }) => [{ borderColor: PINK_TEXT, borderWidth: StyleSheet.hairlineWidth, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 16 }, pressed && { opacity: 0.8 }, !quote && { opacity: 0.6 }]} accessibilityRole="button" accessibilityLabel="Toggle favorite">
+                <ThemedText type="defaultSemiBold" style={{ color: PINK_TEXT }}>{fav ? 'Unfavorite' : 'Favorite'}</ThemedText>
+              </Pressable>
+              <Pressable onPress={onRefresh} disabled={loading} style={({ pressed }) => [{ backgroundColor: PINK_TEXT, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 16 }, pressed && { opacity: 0.9 }, loading && { opacity: 0.6 }]} accessibilityRole="button" accessibilityLabel="Refresh quote">
+                <ThemedText type="defaultSemiBold" style={{ color: 'white' }}>{loading ? 'Refreshing…' : 'Refresh'}</ThemedText>
+              </Pressable>
+            </View>
+          </ThemedView>
+        </ThemedView>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+  },
+  scrollContent: {
+    flexGrow: 1,
+  },
+  page: {
+    alignSelf: 'center',
+    width: '100%',
+    maxWidth: 720,
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    paddingBottom: 24,
+    gap: 16,
+  },
   titleContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-  },
-  stepContainer: {
-    gap: 8,
+    justifyContent: 'center',
     marginBottom: 8,
   },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
+  content: {
+    gap: 16,
+    marginBottom: 24,
+  },
+  actionsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    justifyContent: 'flex-end',
+  },
+  center: {
+    alignItems: 'center',
+    gap: 8,
+  },
+  muted: {
+    opacity: 0.7,
+  },
+  error: {
+    color: '#cc3333',
+  },
+  button: {
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: '#999',
+  },
+  buttonPrimary: {
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderRadius: 12,
+    backgroundColor: '#A1CEDC',
+  },
+  buttonDisabled: {
+    opacity: 0.6,
+  },
+  sparkleEmoji: {
+    textShadowColor: 'rgba(0,0,0,0.05)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 2,
   },
 });
